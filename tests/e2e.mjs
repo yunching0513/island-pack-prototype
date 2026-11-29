@@ -388,6 +388,48 @@ async function roles() {
   await click('#roleBtn'); await shot('roles-0-pick');
 }
 
+async function squadAndBand() {
+  console.log('11/29 試玩回饋：加入小隊、手機外框、舊版討論點');
+  await size(375); await open('home');
+  await check('手機首屏外框收成一列（≤ 120px），團隊工具按了才展開，仍寫明是示例', async () => {
+    const h0 = await js(`document.querySelector('.band').offsetHeight`);
+    const hidden = await js(`getComputedStyle(document.getElementById('bandTools')).display === 'none'`);
+    const note = await text('.band-note');
+    await click('#bandMore');
+    const shown = await js(`getComputedStyle(document.getElementById('bandTools')).display !== 'none' && document.getElementById('bandMore').getAttribute('aria-expanded') === 'true'`);
+    await click('.band-nav [data-go="issues"]');
+    const closed = await js(`!document.querySelector('.band').classList.contains('open') && document.getElementById('bandMore').getAttribute('aria-expanded') === 'false'`);
+    return h0 <= 120 && hidden && note.includes('示例') && shown && closed;
+  });
+  await check('待決議題與討論欄標明是島與群舊版的討論點，連到現在的里程碑', async () => {
+    const t = await text('#issues-old');
+    return t.includes('島與群版本') && t.includes('已被') && await has('#issues-old a[href$="/milestone/1"]') && await has('#rail #rail-old');
+  });
+  await size(1360); await open('home');
+  await check('桌機外框照舊：團隊工具直接顯示，沒有「團隊工具」按鈕', async () =>
+    await js(`getComputedStyle(document.getElementById('bandTools')).display !== 'none' && getComputedStyle(document.getElementById('bandMore')).display === 'none'`));
+  await size(375); await open('home'); await animal('a2');
+  await check('公開時個體卡有「加入牠的小隊」，沒勾守則不能加入', async () => {
+    if (!(await has('#diaryLock'))) return false;
+    await click('#sq-open');
+    const rules = await js(`document.querySelectorAll('.sq-rules li').length`);
+    await click('#sq-join');
+    return rules === 4 && (await text('#sqErr')).includes('守則') && !(await has('#sqMember'));
+  });
+  await check('同意守則後加入：小隊多了「你」，範圍、健康與日記解鎖，餵食點仍鎖著', async () => {
+    await click('#sq-agree'); await click('#sq-join');
+    const t = await text('#view');
+    return await has('#sqMember') && (await text('.squad')).includes('你') && !(await has('#diaryLock')) && await has('#diaryIn')
+      && (await text('#tierSec')).includes('只有認證過的照護者看得到') && (await js(`document.getElementById('tier-pub').getAttribute('aria-pressed')`)) === 'true' && !t.includes('加入牠的小隊才看得到');
+  });
+  await check('別隻動物仍是鎖著的；重設原型後退出小隊', async () => {
+    await animal('a1'); const other = await has('#diaryLock') && await has('#sq-open');
+    await click('[data-act="reset"]'); await sleep(100); await animal('a2');
+    return other && await has('#diaryLock') && await has('#sq-open');
+  });
+  await shot('squad-join');
+}
+
 async function layout() {
   console.log('版面：沒有橫向捲動');
   const views = ['home', 'record', 'survey', 'nearby', 'data', 'admin', 'issues', 'animal', 'dex', 'howto', 'roles'];
@@ -582,6 +624,7 @@ try {
   await tutorial();
   await playtest();
   await roles();
+  await squadAndBand();
   await targets();
   await contrast();
   await layout();

@@ -284,7 +284,7 @@ const S = {
   animals: copy(C.ANIMALS), aid: null, voted: [], nomText: '', diaryText: '', diaryHits: null,
   dex: new Set(C.WILD.unlocked), spid: null, tier: 'pub', tut: 0,
   role: 'walker', gripe: { kind: null, place: null }, gripeErr: '', tasks: copy(C.ROLE.tasks),
-  stat: newStat(), gain: {},
+  stat: newStat(), gain: {}, joinOpen: null, joinAgree: false, joinErr: false,
 };
 
 /* ───────── 共用片段 ───────── */
@@ -465,11 +465,14 @@ function renderRail() {
     </section>`;
   $('#rail').innerHTML = `
     <div class="rail-head"><h2 id="railTitle">這個畫面要討論的事</h2><button type="button" class="btn quiet sm rail-close" data-act="rail">收起</button></div>
+    ${oldIssuesHTML('rail-old')}
     <section class="tour" data-for="home" hidden><h3>建議走法</h3><ol>${C.TOUR.map(([v, t, d]) => `<li><span><button type="button" data-go="${v}">${t}</button><br>${d}</span></li>`).join('')}</ol></section>
     ${Object.entries(C.ISSUES).map(([v, list]) => list.map(it => q(v, it)).join('')).join('')}
     <div class="rail-foot"><button type="button" class="btn sm" data-go="issues">全部待決議題</button><a class="btn quiet sm" href="${C.REPO}/issues?q=${encodeURIComponent('is:issue label:討論點')}" target="_blank" rel="noopener">看所有留言</a><button type="button" class="btn quiet sm" data-act="reset">重設原型</button></div>
     <p class="note">留言需要 GitHub 帳號，內容是公開的。</p>`;
 }
+const oldIssuesHTML = id => `<div class="old-note" id="${id}"><p><b>${esc(C.ISSUES_OLD.t)}</b>${esc(C.ISSUES_OLD.d)}</p>
+  <p><a href="${C.REPO}/milestone/1" target="_blank" rel="noopener">${esc(C.ISSUES_OLD.now)}</a></p></div>`;
 function syncRail() {
   $$('[data-for]', $('#rail')).forEach(el => { el.hidden = el.dataset.for !== S.view; });
   $('#railTitle').textContent = S.view === 'issues' ? '跨畫面的問題' : '這個畫面要討論的事';
@@ -719,7 +722,20 @@ function adoptHTML(a) {
 function adMove(msg) { rerender(); toast(msg); const h = $('#adHead'); if (h) { h.focus({ preventScroll: true }); h.scrollIntoView({ block: 'nearest' }); } }
 /* 資訊分級（#28）：公開 < 小隊 < 照護。原型用虛線按鈕切換，敏感級只用在野生動物。 */
 const TIER_RANK = { pub: 0, squad: 1, care: 2 };
-const canSee = t => TIER_RANK[S.tier] >= TIER_RANK[t];
+const inSquad = a => !!a && a.squad.some(([, t]) => t === '你');
+/* 小隊級：用「小隊」以上的眼睛看，或你真的加入了這隻動物的小隊 */
+const canSee = (t, a) => TIER_RANK[S.tier] >= TIER_RANK[t] || (t === 'squad' && inSquad(a));
+function joinHTML(a) {
+  const J = C.ANIMAL.join;
+  if (inSquad(a)) return `<p class="note sq-member" id="sqMember">${esc(J.member)}</p>`;
+  if (S.joinOpen !== a.id) return `<div class="step-act"><button type="button" class="btn" id="sq-open" data-act="sq-open">${esc(J.btn)}</button></div>`;
+  return `<div class="branch ad-box sq-join" id="sqJoin"><h3 id="sqHead" tabindex="-1">${esc(J.btn)}</h3><p>${esc(J.lede)}</p>
+    <ol class="sq-rules">${J.rules.map(r => `<li>${esc(r)}</li>`).join('')}</ol>
+    <ul class="ad-check"><li><button type="button" id="sq-agree" data-act="sq-agree" role="checkbox" aria-checked="${!!S.joinAgree}" aria-describedby="sqAgreeNote"><span class="box" aria-hidden="true"></span><span><b>${esc(J.agree)}</b><span class="note" id="sqAgreeNote">${esc(J.agreeNote)}</span></span></button></li></ul>
+    <p class="err" id="sqErr" role="alert">${S.joinErr ? esc(J.err) : ''}</p>
+    <div class="step-act"><button type="button" class="btn primary" id="sq-join" data-act="sq-join">${esc(J.go)}</button><button type="button" class="btn quiet" id="sq-cancel" data-act="sq-cancel">${esc(J.cancel)}</button></div>
+    <p class="note">${esc(J.realNote)}</p></div>`;
+}
 function tierWhyHTML() {
   const T = C.TIERS;
   return `<details class="tier-why" id="tierWhy"><summary>誰看得到什麼，為什麼</summary>
@@ -730,8 +746,8 @@ function tierWhyHTML() {
 }
 function tierHTML(a) {
   const X = C.TIER, T = C.TIERS;
-  const row = (tier, label, body) => `<li class="tier-row${canSee(tier) ? '' : ' off'}"><p class="tier-lab"><span class="tier-tag">${esc(T[tier].name)}</span>${esc(label)}</p>
-    <p>${canSee(tier) ? body : esc(tier === 'care' ? X.lockCare : X.lockSquad)}</p></li>`;
+  const row = (tier, label, body) => `<li class="tier-row${canSee(tier, a) ? '' : ' off'}"><p class="tier-lab"><span class="tier-tag">${esc(T[tier].name)}</span>${esc(label)}</p>
+    <p>${canSee(tier, a) ? body : esc(tier === 'care' ? X.lockCare : X.lockSquad)}</p></li>`;
   return `<section class="block" id="tierSec"><h2 class="sec">牠的資訊</h2>
     <p class="sec-lede">${esc(X.lede)}目前用「${esc(T[S.tier].name)}」的眼睛看。</p>
     <div class="demo" role="group" aria-label="${esc(X.demo)}"><span class="note">${esc(X.demo)}</span>${['pub', 'squad', 'care'].map(k => `<button type="button" id="tier-${k}" data-act="tier" data-v="${k}" ${pressed(S.tier === k)}>${esc(T[k].name)}</button>`).join('')}</div>
@@ -789,15 +805,16 @@ function viewAnimal() {
       ${a.branch === 'last' ? `<div class="branch"><h3>最後一代</h3><p>${esc(A.lastNote)}</p></div>` : ''}
       ${adoptHTML(a)}
     </section>
-    <section class="block"><h2 class="sec">小隊 ${a.squad.length} 人</h2>
+    <section class="block" id="squadSec"><h2 class="sec">小隊 ${a.squad.length} 人</h2>
       <p class="sec-lede">${esc(A.squadNote)}</p>
       <ul class="squad">${a.squad.map(([role, tag]) => `<li><span class="who-ic" aria-hidden="true">${esc(tag.slice(0, 2))}</span>${esc(roleTag(role, tag))}</li>`).join('')}</ul>
+      ${joinHTML(a)}
     </section>
     ${tierHTML(a)}
     <section class="block"><h2 class="sec">名字</h2>${nameSec}</section>
     ${a.cands.length ? `<section class="block"><h2 class="sec">可能是同一隻</h2><p class="sec-lede">${esc(A.candNote)}</p><ul class="cands">${cands}</ul></section>` : ''}
     <section class="block"><h2 class="sec">日記</h2>
-      ${!canSee('squad') ? `<p class="locked" id="diaryLock">${esc(C.TIER.diaryLock)}${esc(C.TIER.lockSquad)}<span class="tier-tag">小隊</span></p>` : `<div class="form-sec">
+      ${!canSee('squad', a) ? `<p class="locked" id="diaryLock">${esc(C.TIER.diaryLock)}${esc(C.TIER.lockSquad)}<span class="tier-tag">小隊</span></p>` : `<div class="form-sec">
         <label class="field" for="diaryIn"><span>寫一則日記</span><textarea id="diaryIn" rows="3" data-ui="diary" aria-describedby="diaryHint">${esc(S.diaryText)}</textarea></label>
         <p class="note" id="diaryHint">${esc(A.diaryHint)}</p>
         ${hits ? `<div class="verdict risk" role="alert" id="diaryWarn"><p><b>${esc(A.diaryWarn)}</b>：「${hits.map(esc).join('」「')}」。這些資訊會讓動物被找到，送出前請再看一次。</p>
@@ -1740,7 +1757,7 @@ function decide(id, result, publish) {
 function viewIssues() {
   const node = n => `<div class="node ${n.private ? 'private' : ''}"><h3>${esc(n.t)}</h3><p>${esc(n.d)}</p><span class="st ${n.s}">${n.s === 'mock' ? '原型已模擬' : '尚未實作'}</span></div>`;
   return `<div class="page pad">
-    <div class="page-head"><h1>待決議題</h1><p class="lede">這份原型想幫忙做的事，是讓大家對著同一個東西決定。右邊是跨畫面的問題，下面是第一版範圍的建議和原型的假設。</p></div>
+    <div class="page-head"><h1>待決議題</h1><p class="lede">這份原型想幫忙做的事，是讓大家對著同一個東西決定。右邊是跨畫面的問題，下面是第一版範圍的建議和原型的假設。</p>${oldIssuesHTML('issues-old')}</div>
     <section class="block">
       <h2 class="sec">第一版建議先做到哪裡</h2>
       <p>建議先在一個行政區打通「記錄、檢核、公開」這條路。這是製作原型時的判斷，不是文件內容，歡迎推翻。</p>
@@ -1893,9 +1910,10 @@ const ACT = {
     document.body.dataset.device = t.dataset.v;
     $$('[data-act="device"]').forEach(b => b.setAttribute('aria-pressed', b === t));
   },
+  'band-more'(t) { t.setAttribute('aria-expanded', t.closest('.band').classList.toggle('open')); },
   rail() { document.body.dataset.rail = document.body.dataset.rail === 'off' ? 'on' : 'off'; syncRail(); },
   reset() {
-    Object.assign(S, { step: 0, draft: newDraft(), err: '', submitted: null, openCard: null, seen: [], latest: '', sv: newSurvey(), queue: copy(C.QUEUE).map(t => ({ ...t, fixed: [], human: {} })), done: [], cards: copy(C.CARDS), requests: copy(C.REQUESTS), stories: copy(C.STORIES), animals: copy(C.ANIMALS), aid: null, voted: [], nomText: '', diaryText: '', diaryHits: null, adErr: false, dex: new Set(C.WILD.unlocked), spid: null, tier: 'pub', role: 'walker', gripe: { kind: null, place: null }, gripeErr: '', tasks: copy(C.ROLE.tasks), stat: newStat(), gain: {} });
+    Object.assign(S, { step: 0, draft: newDraft(), err: '', submitted: null, openCard: null, seen: [], latest: '', sv: newSurvey(), queue: copy(C.QUEUE).map(t => ({ ...t, fixed: [], human: {} })), done: [], cards: copy(C.CARDS), requests: copy(C.REQUESTS), stories: copy(C.STORIES), animals: copy(C.ANIMALS), aid: null, voted: [], nomText: '', diaryText: '', diaryHits: null, adErr: false, dex: new Set(C.WILD.unlocked), spid: null, tier: 'pub', role: 'walker', gripe: { kind: null, place: null }, gripeErr: '', tasks: copy(C.ROLE.tasks), stat: newStat(), gain: {}, joinOpen: null, joinAgree: false, joinErr: false });
     Object.assign(D, makeData());
     toast('原型已重設。');
     go('home');
@@ -2067,6 +2085,16 @@ const ACT = {
     if (d.visits === C.ADOPT.visits.length) { a.done = 6; a.log[5] = [m, 'H1']; }
     adMove(`第 ${n} 天的近況已回報${a.done === 6 ? '，旅程走完了' : ''}。`);
   },
+  'sq-open'() { S.joinOpen = S.aid; S.joinAgree = false; S.joinErr = false; rerender(); const h = $('#sqHead'); if (h) { h.focus({ preventScroll: true }); h.scrollIntoView({ block: 'nearest' }); } },
+  'sq-agree'() { S.joinAgree = !S.joinAgree; if (S.joinAgree) S.joinErr = false; rerender(); $('#sq-agree')?.focus(); },
+  'sq-cancel'() { S.joinOpen = null; S.joinErr = false; rerender(); $('#sq-open')?.focus(); },
+  'sq-join'() {
+    if (!S.joinAgree) { S.joinErr = true; rerender(); $('#sq-agree')?.focus(); return; }
+    const a = findAnimal(S.aid);
+    if (!inSquad(a)) a.squad.push(['walker', '你']);
+    S.joinOpen = null; S.joinAgree = false; S.joinErr = false;
+    rerender(); toast(C.ANIMAL.join.done); $('#sqMember')?.scrollIntoView({ block: 'nearest' });
+  },
   tier(t) {
     S.tier = t.dataset.v;
     rerender(); toast(`現在用「${C.TIERS[S.tier].name}」的眼睛看。`);
@@ -2077,7 +2105,7 @@ const ACT = {
 };
 document.addEventListener('click', e => {
   const g = e.target.closest('[data-go]');
-  if (g) { go(g.dataset.go); return; }
+  if (g) { if (g.closest('.band')) { $('.band').classList.remove('open'); $('#bandMore')?.setAttribute('aria-expanded', 'false'); } go(g.dataset.go); return; }
   const t = e.target.closest('[data-act]');
   if (t && !t.disabled) ACT[t.dataset.act]?.(t, e);
 });

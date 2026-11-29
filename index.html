@@ -719,6 +719,21 @@ body[data-device="phone"] .tut-act{margin-inline:-16px;padding-inline:16px}
 .gain b{color:var(--accent)}
 /* 手機上外框按鈕只留兩個字，加了「資料」也維持兩列，不再多佔首屏 */
 @media (max-width:699px){.band-long{display:none}}
+/* 手機首屏：外框收成一列＋一行示例說明，團隊工具按了才展開（11/27 試玩回饋：外框佔掉近三成首屏） */
+.band-more{display:none}
+@media (max-width:699px){
+  .band-in{gap:4px 12px}
+  .band-id{flex:1 1 0;min-width:0}
+  .band .band-more{display:inline-flex;align-items:center}
+  .band-note{flex:1 1 100%;order:3;font-size:13px}
+  .band-tools{display:none;order:4;flex:1 1 100%;padding-top:4px}
+  .band.open .band-tools{display:flex}
+}
+.sq-rules{list-style:decimal;margin:var(--s2) 0 var(--s3);padding-left:1.4em;display:grid;gap:4px;font-size:15px;line-height:1.6}
+.sq-member{margin-top:var(--s2)}
+.old-note{border:1px dashed var(--muted);border-radius:var(--r);padding:10px 12px;margin:var(--s2) 0;font-size:15px;line-height:1.6}
+.old-note b{display:block}
+.old-note a{display:inline-flex;align-items:center;min-height:44px;color:var(--ink)}
 .home-badge>div{min-width:0}
 .home-badge .btn{margin-top:var(--s2);max-width:100%;white-space:normal}
 /* 回條：旅程六關與收起來的檢核細節 */
@@ -743,9 +758,10 @@ body[data-device="phone"] .tut-act{margin-inline:-16px;padding-inline:16px}
 
 <div class="band">
   <div class="band-in">
-    <p class="band-id"><b>巷仔口：一起回家</b>（暫名）臺北市試玩版 v0.8 · 2026-11-27</p>
-    <p class="band-note">簡報與討論用。動物、紀錄、組織與數字都是示例，尚未查核。</p>
-    <div class="band-tools">
+    <p class="band-id"><b>巷仔口<span class="band-long">：一起回家</span></b>（暫名）<span class="band-long">臺北市</span>試玩版 v0.9<span class="band-long"> · 2026-11-29</span></p>
+    <button type="button" class="band-btn band-more" id="bandMore" data-act="band-more" aria-expanded="false" aria-controls="bandTools">團隊工具</button>
+    <p class="band-note"><span class="band-long">簡報與討論用。</span>動物、紀錄、組織與數字都是示例<span class="band-long">，尚未查核</span>。</p>
+    <div class="band-tools" id="bandTools">
       <nav class="band-nav" aria-label="團隊用畫面">
         <button type="button" class="band-btn" data-go="admin"><span class="band-long">管理</span>後台</button>
         <button type="button" class="band-btn" data-go="issues"><span class="band-long">待決</span>議題</button>
@@ -779,7 +795,7 @@ body[data-device="phone"] .tut-act{margin-inline:-16px;padding-inline:16px}
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="taipei.js?v=45b92a6b"></script>
-<script src="content.js?v=f17f8161"></script>
-<script src="app.js?v=a5009f01"></script>
+<script src="content.js?v=86f34bb9"></script>
+<script src="app.js?v=4979129a"></script>
 
 </body></html>
