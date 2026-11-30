@@ -225,6 +225,70 @@ async function wildlife() {
   });
 }
 
+// Demo 腳本（docs/DEMO.md，#33）：照簡報順序在同一個分頁裡一路點完，中間不重新載入。
+// 加 --shots 時每一步另存一張手機畫面（demo-NN-*.png），tools/demo-video.sh 會把它們接成備援影片。
+const view = async (sel, name) => { await js(`document.querySelector(${JSON.stringify(sel)})?.scrollIntoView({ block: 'start' })`); await sleep(250); await shot(name, false); await js(`document.getElementById('toast').hidden = true`); };
+async function demo() {
+  console.log('Demo 腳本整段走一次（#33）');
+  await size(375); await open('home');
+  await js(`localStorage.setItem('hkk-tutorial-seen', '1')`);
+  await click('[data-act="reset"]'); await sleep(150);
+  await check('開場：重設後首頁「回家」是 52%，講到最後一代與沒有排行榜', async () => {
+    await view('.hero', 'demo-01-home');
+    await view('.score', 'demo-02-score');
+    const t = await text('#view');
+    return (await text('.score .metric .big')).startsWith('52') && t.includes('最後一代') && t.includes('沒有個人排行榜');
+  });
+  await check('首頁先看到「附近的牠們」，再看六關說明（手機收成精簡卡）', async () => {
+    const order = await js(`document.querySelector('.a-list').compareDocumentPosition(document.querySelector('.journey')) & Node.DOCUMENT_POSITION_FOLLOWING`);
+    const hidden = await js(`getComputedStyle(document.querySelector('.journey .j-d')).display === 'none'`);
+    await view('.a-list', 'demo-03-nearby');
+    await click('#j-toggle');
+    const shown = await js(`getComputedStyle(document.querySelector('.journey .j-d')).display !== 'none' && document.getElementById('j-toggle').getAttribute('aria-expanded') === 'true'`);
+    await click('#j-toggle');
+    return !!order && hidden && shown;
+  });
+  await check('麒麟的個體卡：第 3 關、位置只到地標一帶', async () => {
+    await click('#am-a1'); await view('.a-journey', 'demo-04-card');
+    return (await js(`document.querySelectorAll('.a-journey li.done').length`)) === 3 && !/\\d+\\.\\d{3,}/.test(await text('#view'));
+  });
+  await check('切到「小隊」多出範圍與日記', async () => {
+    await click('#tier-squad'); await view('.tiers', 'demo-05-squad');
+    return (await text('#view')).includes('車站前後') && await has('.diary');
+  });
+  await check('中途確認「準備好」，三題都答「是」送出申請', async () => {
+    await click('#ad-ready'); for (const k of ['indoor', 'family', 'vet']) await click(`#aq-${k}-yes`);
+    await view('.adopt', 'demo-06-apply');
+    await click('#ad-apply');
+    return await has('#ad-confirm');
+  });
+  await check('行前清單五項打勾，接牠回家，參與的人共享同一枚徽章', async () => {
+    await click('#ad-confirm'); for (const k of ['plan', 'net', 'vet', 'chip', 'kit']) await click(`#ac-${k}`);
+    await view('.ad-check', 'demo-07-prep');
+    await click('#ad-go'); await view('.home-badge', 'demo-08-badge');
+    return (await text('.home-badge')).includes('人共享');
+  });
+  await check('回首頁，「回家」從 52% 前進並寫出原因', async () => {
+    await click('[data-go="home"]'); await view('.score', 'demo-09-gain');
+    const g = await text('.score .gain');
+    return g.includes('52%') && g.includes('→') && !(await text('.score .metric .big')).startsWith('52');
+  });
+  await check('相遇 → 野生動物 → 黑冠麻鷺：第一次記到，解鎖物種卡', async () => {
+    await click('[data-go="record"]'); await click('#sp-wild'); await click('#fill-0'); await sleep(100); await click('#next-0');
+    await click('#wd-night-heron'); await view('#stepBody', 'demo-10-wild');
+    await click('#next-1'); await click('#submit'); await view('.sp-card', 'demo-11-unlock');
+    return (await text('#dexHead')) === '解鎖新的物種卡' && (await text('.sp-card')).includes('黑冠麻鷺');
+  });
+  await check('物種卡頁有同一區半年的「回來」紀錄', async () => {
+    await click('#rc-dex'); await view('#wlHead', 'demo-12-log');
+    return (await js(`document.querySelectorAll('.wl-bars li').length`)) === 6;
+  });
+  await check('收尾：受傷或受困不進遊戲，110、119 可以直接撥', async () => {
+    await click('[data-go="record"]'); await click('#hurt-0'); await view('dl.emg', 'demo-13-hurt');
+    return (await js(`[...document.querySelectorAll('#stepBody a.tel')].map(a => a.getAttribute('href')).join()`)) === 'tel:110,tel:119';
+  });
+}
+
 async function tutorial() {
   console.log('玩法教學');
   await size(375);
@@ -621,6 +685,7 @@ try {
   await journey();
   await tiers();
   await wildlife();
+  await demo();
   await tutorial();
   await playtest();
   await roles();

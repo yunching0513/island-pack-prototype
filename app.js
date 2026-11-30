@@ -584,24 +584,25 @@ function viewHome() {
       </section>
     </section>
     <section class="block">
+      <h2 class="sec">附近的牠們</h2>
+      <p class="sec-lede">每一隻都有自己的個體卡：走到第幾關、由誰確認、一起參與的小隊，還有鄰里取的名字和日記。<span class="sample">示例</span></p>
+      <ul class="a-list">${S.animals.map(animalMini).join('')}</ul>
+    </section>
+    <section class="block">
       <h2 class="sec">每一隻動物的回家旅程</h2>
       <p class="sec-lede">每一關由不同的角色確認。動物回家時，一路參與的人一起得到「回家」徽章；很少被看見、高齡、黑色、怕人的個體進度加倍。</p>
-      <ol class="journey">${J.map((j, i) => `<li>
+      <ol class="journey" id="journeyList">${J.map((j, i) => `<li>
         <p class="j-no">第 ${i + 1} 關</p>
         <h3>${esc(j.step)}</h3>
         <p class="j-who">由${esc(j.who)}確認</p>
-        <p>${esc(j.d)}</p>
+        <p class="j-d">${esc(j.d)}</p>
         <p class="j-n">${j.of ? `回家的 ${S.stat.jof} 隻中，${S.stat.jn[i]} 隻已回報 30 天近況` : `目前 ${S.stat.jn[i]} 隻`}<span class="sample">示例</span></p>
       </li>`).join('')}</ol>
+      <button type="button" class="btn quiet sm j-toggle" id="j-toggle" data-act="j-open" aria-controls="journeyList" aria-expanded="false">${esc(C.HOME.journeyMore)}</button>
       <div class="branch">
         <h3>最後一代</h3>
         <p>不適合家庭生活的個體，絕育後由照護者守護到終老，不再有下一代。絕育是止血，不是結局；牠變得親人時，可以回到「準備好」。目前 ${h.last} 隻。</p>
       </div>
-    </section>
-    <section class="block">
-      <h2 class="sec">附近的牠們</h2>
-      <p class="sec-lede">每一隻都有自己的個體卡：走到第幾關、由誰確認、一起參與的小隊，還有鄰里取的名字和日記。<span class="sample">示例</span></p>
-      <ul class="a-list">${S.animals.map(animalMini).join('')}</ul>
     </section>
     <section class="block">
       <h2 class="sec">看見受傷或受困的動物</h2>
@@ -1893,6 +1894,8 @@ function go(v) {
   if (S.timer) stopTimer();
   S.view = v;
   if (v === 'howto') S.tut = 0;
+  /* 從分頁或按鈕回到「相遇」一律是新的一筆；回條只在剛送出時出現 */
+  if (v === 'record' && S.submitted) Object.assign(S, { step: 0, draft: newDraft(), submitted: null, openCard: null, seen: [], latest: '', err: '' });
   try { history.replaceState(null, '', '#' + v); } catch (e) { /* 預覽環境可能不允許 */ }
   render();
   scrollTop();
@@ -1909,6 +1912,11 @@ const ACT = {
   device(t) {
     document.body.dataset.device = t.dataset.v;
     $$('[data-act="device"]').forEach(b => b.setAttribute('aria-pressed', b === t));
+  },
+  'j-open'(t) {
+    const open = $('#journeyList').classList.toggle('open');
+    t.setAttribute('aria-expanded', open);
+    t.textContent = open ? C.HOME.journeyLess : C.HOME.journeyMore;
   },
   'band-more'(t) { t.setAttribute('aria-expanded', t.closest('.band').classList.toggle('open')); },
   rail() { document.body.dataset.rail = document.body.dataset.rail === 'off' ? 'on' : 'off'; syncRail(); },
