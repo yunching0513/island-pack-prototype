@@ -850,6 +850,7 @@ function matchCards() {
     if (c.off) continue;
     const w = c.when, why = [];
     if (w.place) { if (!pin) continue; why.push(`位置在${pin.town}`); }
+    if (w.sp) { if (!w.sp.includes(S.draft.species)) continue; why.push(`你記的是${encLabel(C.ENC.species, S.draft.species)}`); }
     if (w.hills) { if (!pin || !C.SHALLOW_HILLS.includes(pin.town)) continue; why.push('位置在淺山行政區（示例規則，待查核）'); }
     if (w.tags) { const hit = w.tags.filter(t => tags.has(t)); if (!hit.length) continue; why.push(...hit.map(t => TAGS[t])); }
     if (c.valid < C.TODAY) { expired++; continue; }
@@ -859,9 +860,9 @@ function matchCards() {
 }
 function cardView(c) {
   if (c.dynamic !== 'localRecord') return c;
-  const p = S.draft.pin, a = aggregate('vill').get(p.code) || { n: 0, s: 0, sd: 0 };
+  const p = S.draft.pin, a = aggregate('vill').get(p.code) || { n: 0, s: 0 };
   const n = a.n > 0 && a.n < S.dx.k ? `不到 ${S.dx.k} 筆` : ` ${a.n} 筆`;
-  return { ...c, title: `${p.village}這一帶的紀錄`, lead: `近六個月有${n}經檢核的紀錄、${a.s} 次持續觀察，其中 ${a.sd} 次見犬。` };
+  return { ...c, title: `${p.village}這一帶的紀錄`, lead: `近六個月有${n}經檢核的相遇紀錄、${a.s} 次散步觀察（示例）。` };
 }
 function cardHTML({ c: raw, why }, isNew) {
   const c = cardView(raw), open = S.openCard === c.id;
@@ -884,6 +885,9 @@ function cardHTML({ c: raw, why }, isNew) {
 function renderCards() {
   const col = $('#cardsCol');
   if (!col) return;
+  // 受傷受困不進遊戲：緊急頁不放地方資訊抽屜，避免出現空的「這一帶 0 張」
+  col.hidden = S.draft.hurt;
+  if (S.draft.hurt) { col.innerHTML = ''; return; }
   const { out, expired } = matchCards();
   const obsDone = S.step >= 2;
   const allow = x => S.timing === 'live' || obsDone || (S.timing === 'tier' && x.c.tier === 'safety');
@@ -897,6 +901,7 @@ function renderCards() {
     if (live) live.textContent = `新增 ${fresh.length} 張地方資訊：${fresh.map(x => cardView(x.c).title).join('、')}`;
   }
   col.classList.toggle('open', S.trayOpen);
+  col.classList.toggle('empty', !shown.length && !held);
   col.innerHTML = `
     <button type="button" class="cards-head" data-act="tray" aria-expanded="${S.trayOpen}"><span>這一帶</span><span class="cnt">${shown.length} 張 <span class="chev">${S.trayOpen ? '▾' : '▴'}</span></span></button>
     ${S.latest ? `<span class="latest">${esc(S.latest)}</span>` : ''}

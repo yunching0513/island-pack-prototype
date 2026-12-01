@@ -20,15 +20,29 @@ window.CONTENT = {
     {
       id: 'local-record', kind: '地方紀錄', tier: 'context', when: { place: true },
       title: '這一帶的紀錄', dynamic: 'localRecord',
-      body: ['這裡顯示的是回報筆數。筆數會受使用者人數、路線與宣傳影響，不等於犬隻數量。'],
-      source: '島與群平台', updated: '2026-11-01', valid: '2026-12-31', check: 'data',
+      body: ['這裡顯示的是相遇紀錄的筆數與散步次數。筆數會受玩家人數、路線與宣傳影響，不等於貓狗或野生動物的數量。'],
+      source: '巷仔口平台統計', updated: '2026-11-01', valid: '2026-12-31', check: 'data',
     },
     {
-      id: 'measure-community', kind: '管理措施', tier: 'context', when: { place: true },
+      id: 'measure-community', kind: '管理措施', tier: 'context', when: { place: true, sp: ['dog'] },
       title: '遊蕩犬社區管理計畫',
       lead: '115 年作業規範強調社區參與、公私協力與母犬源頭管理。',
       body: ['正式版要在這裡放：本行政區是否有社區參與、實施範圍、窗口與期程。這些地方資訊都還沒查核。'],
       source: '農業部《115 年遊蕩犬社區管理計畫作業規範》', updated: '2026-11-04', valid: '2026-12-31', check: 'doc',
+    },
+    {
+      id: 'cat-tnr', kind: '管理措施', tier: 'context', when: { place: true, sp: ['cat'] },
+      title: '街貓絕育與照護',
+      lead: '絕育是止血，不是結局：絕育後由照護者守護，適合家庭的再走回家旅程。',
+      body: ['正式版要在這裡放：本行政區的街貓絕育方案、資格、窗口與照護者聯繫方式。這些地方資訊都還沒查核。', '「止血不是結局」的說法要先請照護者與動保團體確認（見 issue #31）。'],
+      source: '示例文字，待照護者與動保團體查核', updated: '2026-12-01', valid: '2027-06-30', check: 'sample',
+    },
+    {
+      id: 'wild-manners', kind: '觀察守則', tier: 'safety', when: { sp: ['wild'] },
+      title: '記錄野生動物時',
+      lead: '只記你看見或聽見的，不為了紀錄打擾牠。',
+      list: ['保持距離，不靠近、不餵食、不追蹤。', '稀有或敏感物種的公開位置只到行政區，並延後公開。', '受傷或受困的動物不記成相遇，請聯絡緊急窗口。'],
+      source: '示例文字，待野保專家查核', updated: '2026-12-01', valid: '2027-06-30', check: 'sample',
     },
     {
       id: 'org-a', kind: '相關組織', tier: 'context', when: { place: true },
@@ -54,8 +68,8 @@ window.CONTENT = {
     {
       id: 'bowl-care', kind: '不同經驗', tier: 'context', when: { tags: ['bowl'] },
       title: '現場有飼料碗時',
-      lead: '有人餵食不代表這些狗有飼主，也不代表沒有。',
-      body: ['遊蕩犬也包含有飼主但自由放養的犬隻。平台不判定所有權，只記下你看見飼料碗這件事。', '你可以在「看看附近」讀到照護者的紀錄，了解長期照顧的負擔。'],
+      lead: '有人餵食不代表這些貓狗有飼主，也不代表沒有。',
+      body: ['街頭貓狗也包含有飼主但自由放養的個體。平台不判定所有權，只記下你看見飼料碗這件事。', '你可以在「看看附近」讀到照護者的紀錄，了解長期照顧的負擔。'],
       source: '島與群構想文件第二節', updated: '2026-11-04', valid: '2027-06-30', check: 'doc',
     },
     {
@@ -78,7 +92,7 @@ window.CONTENT = {
     },
     {
       id: 'hurt-help', kind: '緊急協助', tier: 'safety', when: { tags: ['hurt'] },
-      title: '犬隻看起來受傷或受困時',
+      title: '動物看起來受傷或受困時',
       lead: '這份紀錄不會派人到場。需要救援要另外聯繫。',
       rows: [['人身危險', '撥 110 或 119'], ['動物受傷受困', '地方動物保護窗口，查核後填入']],
       source: '示例文字，窗口待查核', updated: '2026-11-01', valid: '2027-06-30', check: 'sample',

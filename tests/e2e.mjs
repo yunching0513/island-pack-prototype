@@ -398,6 +398,39 @@ async function playtest() {
   await js(`localStorage.clear()`);
 }
 
+async function cardTray() {
+  console.log('地方資訊抽屜（12/1：換成新玩法的卡片）');
+  await size(375);
+  const shown = () => js(`(() => { const c = document.getElementById('cardsCol'); return !!c && !c.hidden && getComputedStyle(c).display !== 'none'; })()`);
+  const titles = () => js(`[...document.querySelectorAll('#cardsCol .kcard h3')].map(h => h.innerText).join('|')`);
+  await check('受傷受困頁沒有空的「這一帶 0 張」抽屜，按錯了回來就恢復', async () => {
+    await open('record'); await click('#hurt-0'); await sleep(80);
+    if (await shown() || (await text('#view')).includes('這一帶')) return false;
+    await click('#hurt-back'); await click('#sp-cat'); await click('#fill-0'); await sleep(100);
+    return await shown();
+  });
+  await check('手機上還沒選位置與動物時，不顯示空的抽屜', async () => { await open('record'); return !(await shown()); });
+  await check('記貓：浮現街貓絕育與照護，不出現遊蕩犬管理計畫', async () => {
+    await open('record'); await click('#sp-cat'); await click('#fill-0'); await sleep(100); await click('[data-act="tray"]');
+    const t = await titles(); await shot('tray-cat', false);
+    return t.includes('街貓絕育與照護') && !t.includes('遊蕩犬');
+  });
+  await check('記狗：浮現遊蕩犬社區管理計畫，不出現街貓卡', async () => {
+    await open('record'); await click('#sp-dog'); await click('#fill-0'); await sleep(100);
+    const t = await titles(); return t.includes('遊蕩犬社區管理計畫') && !t.includes('街貓');
+  });
+  await check('記野生動物：還沒放位置就浮現觀察守則（不靠近、不餵食、不追蹤）', async () => {
+    await open('record'); await click('#sp-wild'); await sleep(80);
+    if (!(await shown())) return false;
+    await click('[data-act="tray"]'); await click('#card-wild-manners');
+    const t = await text('#cardsCol'); return t.includes('記錄野生動物時') && t.includes('不追蹤');
+  });
+  await check('地方紀錄卡不再寫「見犬」或「犬隻數量」', async () => {
+    await open('record'); await click('#sp-cat'); await click('#fill-0'); await sleep(100); await click('[data-act="tray"]'); await click('#card-local-record');
+    const t = await text('#cardsCol'); return t.includes('散步觀察') && !/見犬|犬隻數量/.test(t);
+  });
+}
+
 async function roles() {
   console.log('角色示範（#37）');
   await size(375); await open('home');
@@ -688,6 +721,7 @@ try {
   await demo();
   await tutorial();
   await playtest();
+  await cardTray();
   await roles();
   await squadAndBand();
   await targets();
