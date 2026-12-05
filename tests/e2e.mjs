@@ -18,7 +18,9 @@ const PORT = 9300 + Math.floor(Math.random() * 500);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const profile = mkdtempSync(join(tmpdir(), 'e2e-chrome-'));
+// GitHub 的 Ubuntu 執行環境限制了 Chrome 沙箱需要的使用者命名空間，Linux 上不加 --no-sandbox 會一啟動就結束。
 const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`,
+  ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
   '--allow-file-access-from-files', '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', 'about:blank'], { stdio: 'ignore' });
 const cleanup = () => { try { chrome.kill(); } catch { /* 已結束 */ } try { rmSync(profile, { recursive: true, force: true }); } catch { /* 略過 */ } };
 
