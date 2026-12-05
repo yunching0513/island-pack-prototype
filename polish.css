@@ -118,6 +118,7 @@ h2.sec {font-size:clamp(24px,3.4cqi,30px);letter-spacing:-.025em}
 .journey h3 {font-size:22px;margin-top:8px}
 .journey .j-who {font-size:14px;color:var(--muted);margin-top:8px}
 .journey .j-n {padding-top:12px;border-top:1px solid var(--rule2);margin-top:16px;font-size:14px}
+.j-toggle {display:none}
 .branch {border:1px dashed var(--rule);background:var(--paper);padding:18px 20px}
 .branch h3 {color:var(--accent)}
 .branch p {color:var(--muted)}
@@ -170,6 +171,13 @@ h2.sec {font-size:clamp(24px,3.4cqi,30px);letter-spacing:-.025em}
   .scene-label {bottom:8px;font-size:12px}
   .home-page .score {padding:20px}
   .home-page .journey li {padding:18px}
+  /* 手機：六關先收成兩欄的精簡卡，只留關卡、名稱與確認的人，說明按了才展開 */
+  .home-page .journey:not(.open) {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .home-page .journey:not(.open) li {padding:12px 14px}
+  .home-page .journey:not(.open) h3 {font-size:18px;margin-top:2px}
+  .home-page .journey:not(.open) .j-who {margin-top:2px}
+  .home-page .journey:not(.open) .j-d,.home-page .journey:not(.open) .j-n {display:none}
+  .home-page .j-toggle {display:inline-flex;margin-top:12px}
   .goal-row {display:grid}
   .home-page section.block {margin-top:36px}
 }

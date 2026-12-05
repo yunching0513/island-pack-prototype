@@ -18,7 +18,9 @@ const PORT = 9300 + Math.floor(Math.random() * 500);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const profile = mkdtempSync(join(tmpdir(), 'e2e-chrome-'));
+// GitHub 的 Ubuntu 執行環境限制了 Chrome 沙箱需要的使用者命名空間，Linux 上不加 --no-sandbox 會一啟動就結束。
 const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`,
+  ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
   '--allow-file-access-from-files', '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', 'about:blank'], { stdio: 'ignore' });
 const cleanup = () => { try { chrome.kill(); } catch { /* 已結束 */ } try { rmSync(profile, { recursive: true, force: true }); } catch { /* 略過 */ } };
 
@@ -225,6 +227,70 @@ async function wildlife() {
   });
 }
 
+// Demo 腳本（docs/DEMO.md，#33）：照簡報順序在同一個分頁裡一路點完，中間不重新載入。
+// 加 --shots 時每一步另存一張手機畫面（demo-NN-*.png），tools/demo-video.sh 會把它們接成備援影片。
+const view = async (sel, name) => { await js(`document.querySelector(${JSON.stringify(sel)})?.scrollIntoView({ block: 'start' })`); await sleep(250); await shot(name, false); await js(`document.getElementById('toast').hidden = true`); };
+async function demo() {
+  console.log('Demo 腳本整段走一次（#33）');
+  await size(375); await open('home');
+  await js(`localStorage.setItem('hkk-tutorial-seen', '1')`);
+  await click('[data-act="reset"]'); await sleep(150);
+  await check('開場：重設後首頁「回家」是 52%，講到最後一代與沒有排行榜', async () => {
+    await view('.hero', 'demo-01-home');
+    await view('.score', 'demo-02-score');
+    const t = await text('#view');
+    return (await text('.score .metric .big')).startsWith('52') && t.includes('最後一代') && t.includes('沒有個人排行榜');
+  });
+  await check('首頁先看到「附近的牠們」，再看六關說明（手機收成精簡卡）', async () => {
+    const order = await js(`document.querySelector('.a-list').compareDocumentPosition(document.querySelector('.journey')) & Node.DOCUMENT_POSITION_FOLLOWING`);
+    const hidden = await js(`getComputedStyle(document.querySelector('.journey .j-d')).display === 'none'`);
+    await view('.a-list', 'demo-03-nearby');
+    await click('#j-toggle');
+    const shown = await js(`getComputedStyle(document.querySelector('.journey .j-d')).display !== 'none' && document.getElementById('j-toggle').getAttribute('aria-expanded') === 'true'`);
+    await click('#j-toggle');
+    return !!order && hidden && shown;
+  });
+  await check('麒麟的個體卡：第 3 關、位置只到地標一帶', async () => {
+    await click('#am-a1'); await view('.a-journey', 'demo-04-card');
+    return (await js(`document.querySelectorAll('.a-journey li.done').length`)) === 3 && !/\\d+\\.\\d{3,}/.test(await text('#view'));
+  });
+  await check('切到「小隊」多出範圍與日記', async () => {
+    await click('#tier-squad'); await view('.tiers', 'demo-05-squad');
+    return (await text('#view')).includes('車站前後') && await has('.diary');
+  });
+  await check('中途確認「準備好」，三題都答「是」送出申請', async () => {
+    await click('#ad-ready'); for (const k of ['indoor', 'family', 'vet']) await click(`#aq-${k}-yes`);
+    await view('.adopt', 'demo-06-apply');
+    await click('#ad-apply');
+    return await has('#ad-confirm');
+  });
+  await check('行前清單五項打勾，接牠回家，參與的人共享同一枚徽章', async () => {
+    await click('#ad-confirm'); for (const k of ['plan', 'net', 'vet', 'chip', 'kit']) await click(`#ac-${k}`);
+    await view('.ad-check', 'demo-07-prep');
+    await click('#ad-go'); await view('.home-badge', 'demo-08-badge');
+    return (await text('.home-badge')).includes('人共享');
+  });
+  await check('回首頁，「回家」從 52% 前進並寫出原因', async () => {
+    await click('[data-go="home"]'); await view('.score', 'demo-09-gain');
+    const g = await text('.score .gain');
+    return g.includes('52%') && g.includes('→') && !(await text('.score .metric .big')).startsWith('52');
+  });
+  await check('相遇 → 野生動物 → 黑冠麻鷺：第一次記到，解鎖物種卡', async () => {
+    await click('[data-go="record"]'); await click('#sp-wild'); await click('#fill-0'); await sleep(100); await click('#next-0');
+    await click('#wd-night-heron'); await view('#stepBody', 'demo-10-wild');
+    await click('#next-1'); await click('#submit'); await view('.sp-card', 'demo-11-unlock');
+    return (await text('#dexHead')) === '解鎖新的物種卡' && (await text('.sp-card')).includes('黑冠麻鷺');
+  });
+  await check('物種卡頁有同一區半年的「回來」紀錄', async () => {
+    await click('#rc-dex'); await view('#wlHead', 'demo-12-log');
+    return (await js(`document.querySelectorAll('.wl-bars li').length`)) === 6;
+  });
+  await check('收尾：受傷或受困不進遊戲，110、119 可以直接撥', async () => {
+    await click('[data-go="record"]'); await click('#hurt-0'); await view('dl.emg', 'demo-13-hurt');
+    return (await js(`[...document.querySelectorAll('#stepBody a.tel')].map(a => a.getAttribute('href')).join()`)) === 'tel:110,tel:119';
+  });
+}
+
 async function tutorial() {
   console.log('玩法教學');
   await size(375);
@@ -297,6 +363,18 @@ async function playtest() {
     await click('#sv-home');
     return (await text('#view')).includes('本季散步 87 次') && (await js(`document.querySelectorAll('.metric')[1].querySelector('.gain')?.innerText.includes('1 種') ?? false`));
   });
+  await check('送出頁的「精確位置」不寫座標，時間跟著今天走（不是 11/7）', async () => {
+    await open('record'); await click('#sp-cat'); await click('#fill-0'); await sleep(100); await click('#next-0'); await click('#next-1');
+    await js("document.querySelector('.pv.raw').scrollIntoView({block:'center'})"); await shot('publish-raw');
+    const t = await text('.pv.raw'), today = await js('window.CONTENT.TODAY');
+    return !/[0-9]{2,3}\.[0-9]{4,}/.test(t) && t.includes('座標不在畫面上顯示') && !t.includes('2026-11-07') && t.includes(today);
+  });
+  await check('受傷受困頁的 110、119 可以直接撥號，按鈕至少 44px', async () => {
+    await open('record'); await click('#hurt-0'); await js("document.querySelector('dl.emg').scrollIntoView({block:'center'})"); await sleep(150); await shot('hurt-tel', false);
+    const tels = await js(`[...document.querySelectorAll('#stepBody a.tel')].map(a => [a.getAttribute('href'), a.getBoundingClientRect().height])`);
+    return tels.length === 2 && tels[0][0] === 'tel:110' && tels[1][0] === 'tel:119' && tels.every(([, h]) => h >= 44);
+  });
+  await check('首頁的緊急電話也能點撥', async () => { await open('home'); return (await js(`document.querySelectorAll('#view a.tel[href^="tel:"]').length`)) === 2; });
   await check('記一隻沒有相似個體卡的貓：開新卡、第 1 關由你確認，編號收進細節', async () => {
     await open('record'); await click('#sp-cat'); await click('#fill-0'); await sleep(100); await click('#next-0'); await click('#next-1'); await click('#submit');
     const vis = await text('#view');
@@ -320,6 +398,39 @@ async function playtest() {
     }
   });
   await js(`localStorage.clear()`);
+}
+
+async function cardTray() {
+  console.log('地方資訊抽屜（12/1：換成新玩法的卡片）');
+  await size(375);
+  const shown = () => js(`(() => { const c = document.getElementById('cardsCol'); return !!c && !c.hidden && getComputedStyle(c).display !== 'none'; })()`);
+  const titles = () => js(`[...document.querySelectorAll('#cardsCol .kcard h3')].map(h => h.innerText).join('|')`);
+  await check('受傷受困頁沒有空的「這一帶 0 張」抽屜，按錯了回來就恢復', async () => {
+    await open('record'); await click('#hurt-0'); await sleep(80);
+    if (await shown() || (await text('#view')).includes('這一帶')) return false;
+    await click('#hurt-back'); await click('#sp-cat'); await click('#fill-0'); await sleep(100);
+    return await shown();
+  });
+  await check('手機上還沒選位置與動物時，不顯示空的抽屜', async () => { await open('record'); return !(await shown()); });
+  await check('記貓：浮現街貓絕育與照護，不出現遊蕩犬管理計畫', async () => {
+    await open('record'); await click('#sp-cat'); await click('#fill-0'); await sleep(100); await click('[data-act="tray"]');
+    const t = await titles(); await shot('tray-cat', false);
+    return t.includes('街貓絕育與照護') && !t.includes('遊蕩犬');
+  });
+  await check('記狗：浮現遊蕩犬社區管理計畫，不出現街貓卡', async () => {
+    await open('record'); await click('#sp-dog'); await click('#fill-0'); await sleep(100);
+    const t = await titles(); return t.includes('遊蕩犬社區管理計畫') && !t.includes('街貓');
+  });
+  await check('記野生動物：還沒放位置就浮現觀察守則（不靠近、不餵食、不追蹤）', async () => {
+    await open('record'); await click('#sp-wild'); await sleep(80);
+    if (!(await shown())) return false;
+    await click('[data-act="tray"]'); await click('#card-wild-manners');
+    const t = await text('#cardsCol'); return t.includes('記錄野生動物時') && t.includes('不追蹤');
+  });
+  await check('地方紀錄卡不再寫「見犬」或「犬隻數量」', async () => {
+    await open('record'); await click('#sp-cat'); await click('#fill-0'); await sleep(100); await click('[data-act="tray"]'); await click('#card-local-record');
+    const t = await text('#cardsCol'); return t.includes('散步觀察') && !/見犬|犬隻數量/.test(t);
+  });
 }
 
 async function roles() {
@@ -374,6 +485,48 @@ async function roles() {
     return (await text('#roleBtn')) === '角色：散步者' && !(await has('#task-t2'));
   });
   await click('#roleBtn'); await shot('roles-0-pick');
+}
+
+async function squadAndBand() {
+  console.log('11/29 試玩回饋：加入小隊、手機外框、舊版討論點');
+  await size(375); await open('home');
+  await check('手機首屏外框收成一列（≤ 120px），團隊工具按了才展開，仍寫明是示例', async () => {
+    const h0 = await js(`document.querySelector('.band').offsetHeight`);
+    const hidden = await js(`getComputedStyle(document.getElementById('bandTools')).display === 'none'`);
+    const note = await text('.band-note');
+    await click('#bandMore');
+    const shown = await js(`getComputedStyle(document.getElementById('bandTools')).display !== 'none' && document.getElementById('bandMore').getAttribute('aria-expanded') === 'true'`);
+    await click('.band-nav [data-go="issues"]');
+    const closed = await js(`!document.querySelector('.band').classList.contains('open') && document.getElementById('bandMore').getAttribute('aria-expanded') === 'false'`);
+    return h0 <= 120 && hidden && note.includes('示例') && shown && closed;
+  });
+  await check('待決議題與討論欄標明是島與群舊版的討論點，連到現在的里程碑', async () => {
+    const t = await text('#issues-old');
+    return t.includes('島與群版本') && t.includes('已被') && await has('#issues-old a[href$="/milestone/1"]') && await has('#rail #rail-old');
+  });
+  await size(1360); await open('home');
+  await check('桌機外框照舊：團隊工具直接顯示，沒有「團隊工具」按鈕', async () =>
+    await js(`getComputedStyle(document.getElementById('bandTools')).display !== 'none' && getComputedStyle(document.getElementById('bandMore')).display === 'none'`));
+  await size(375); await open('home'); await animal('a2');
+  await check('公開時個體卡有「加入牠的小隊」，沒勾守則不能加入', async () => {
+    if (!(await has('#diaryLock'))) return false;
+    await click('#sq-open');
+    const rules = await js(`document.querySelectorAll('.sq-rules li').length`);
+    await click('#sq-join');
+    return rules === 4 && (await text('#sqErr')).includes('守則') && !(await has('#sqMember'));
+  });
+  await check('同意守則後加入：小隊多了「你」，範圍、健康與日記解鎖，餵食點仍鎖著', async () => {
+    await click('#sq-agree'); await click('#sq-join');
+    const t = await text('#view');
+    return await has('#sqMember') && (await text('.squad')).includes('你') && !(await has('#diaryLock')) && await has('#diaryIn')
+      && (await text('#tierSec')).includes('只有認證過的照護者看得到') && (await js(`document.getElementById('tier-pub').getAttribute('aria-pressed')`)) === 'true' && !t.includes('加入牠的小隊才看得到');
+  });
+  await check('別隻動物仍是鎖著的；重設原型後退出小隊', async () => {
+    await animal('a1'); const other = await has('#diaryLock') && await has('#sq-open');
+    await click('[data-act="reset"]'); await sleep(100); await animal('a2');
+    return other && await has('#diaryLock') && await has('#sq-open');
+  });
+  await shot('squad-join');
 }
 
 async function layout() {
@@ -567,9 +720,12 @@ try {
   await journey();
   await tiers();
   await wildlife();
+  await demo();
   await tutorial();
   await playtest();
+  await cardTray();
   await roles();
+  await squadAndBand();
   await targets();
   await contrast();
   await layout();

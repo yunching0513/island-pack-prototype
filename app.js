@@ -6,9 +6,15 @@ document.documentElement.lang = 'zh-Hant-TW';
 document.head.append(Object.assign(document.createElement('meta'), { name: 'robots', content: 'noindex' }));
 
 const G = window.TAIPEI, C = window.CONTENT;
+/* 原型的「今天」跟著裝置日期走，試玩時不會停在舊日期；超出示例資料涵蓋的 11–12 月就用 C.TODAY（簡報日） */
+const NOW = (() => { const t = new Date(); return new Date(t - t.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); })();
+if (NOW >= '2026-11-01' && NOW < '2027-01-01') C.TODAY = NOW.slice(0, 10);
+const nowWhen = () => NOW.startsWith(C.TODAY) ? NOW : `${C.TODAY}T07:40`;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/* 緊急電話在手機上可以直接點撥 */
+const telify = s => esc(s).replace(/(^|[^0-9])(110|119)(?![0-9])/g, '$1<a class="tel" href="tel:$2">$2</a>');
 const fmtMonth = m => m === 'all' ? '2026 年 5 月至今' : `${m.slice(0, 4)} 年 ${+m.slice(5)} 月`;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
@@ -258,7 +264,7 @@ const areaName = (sc, key) => sc === 'town' ? key : sc === 'vill' ? `${byCode.ge
 /* ───────── 狀態 ───────── */
 const newFeat = () => ({ coat: null, pattern: null, tail: null, age: null, sex: null, ear: null, body: [], react: null });
 const newDraft = () => ({
-  species: null, hurt: false, photo: null, pin: null, precision: 'exact', late: false, when: '2026-11-07T07:40',
+  species: null, hurt: false, photo: null, pin: null, precision: 'exact', late: false, when: nowWhen(),
   f: newFeat(), wild: null, cue: 'seen', n: 1, note: '', pubText: false,
 });
 const copy = o => JSON.parse(JSON.stringify(o));
@@ -278,7 +284,7 @@ const S = {
   animals: copy(C.ANIMALS), aid: null, voted: [], nomText: '', diaryText: '', diaryHits: null,
   dex: new Set(C.WILD.unlocked), spid: null, tier: 'pub', tut: 0,
   role: 'walker', gripe: { kind: null, place: null }, gripeErr: '', tasks: copy(C.ROLE.tasks),
-  stat: newStat(), gain: {},
+  stat: newStat(), gain: {}, joinOpen: null, joinAgree: false, joinErr: false,
 };
 
 /* ───────── 共用片段 ───────── */
@@ -459,11 +465,14 @@ function renderRail() {
     </section>`;
   $('#rail').innerHTML = `
     <div class="rail-head"><h2 id="railTitle">這個畫面要討論的事</h2><button type="button" class="btn quiet sm rail-close" data-act="rail">收起</button></div>
+    ${oldIssuesHTML('rail-old')}
     <section class="tour" data-for="home" hidden><h3>建議走法</h3><ol>${C.TOUR.map(([v, t, d]) => `<li><span><button type="button" data-go="${v}">${t}</button><br>${d}</span></li>`).join('')}</ol></section>
     ${Object.entries(C.ISSUES).map(([v, list]) => list.map(it => q(v, it)).join('')).join('')}
     <div class="rail-foot"><button type="button" class="btn sm" data-go="issues">全部待決議題</button><a class="btn quiet sm" href="${C.REPO}/issues?q=${encodeURIComponent('is:issue label:討論點')}" target="_blank" rel="noopener">看所有留言</a><button type="button" class="btn quiet sm" data-act="reset">重設原型</button></div>
     <p class="note">留言需要 GitHub 帳號，內容是公開的。</p>`;
 }
+const oldIssuesHTML = id => `<div class="old-note" id="${id}"><p><b>${esc(C.ISSUES_OLD.t)}</b>${esc(C.ISSUES_OLD.d)}</p>
+  <p><a href="${C.REPO}/milestone/1" target="_blank" rel="noopener">${esc(C.ISSUES_OLD.now)}</a></p></div>`;
 function syncRail() {
   $$('[data-for]', $('#rail')).forEach(el => { el.hidden = el.dataset.for !== S.view; });
   $('#railTitle').textContent = S.view === 'issues' ? '跨畫面的問題' : '這個畫面要討論的事';
@@ -575,28 +584,29 @@ function viewHome() {
       </section>
     </section>
     <section class="block">
+      <h2 class="sec">附近的牠們</h2>
+      <p class="sec-lede">每一隻都有自己的個體卡：走到第幾關、由誰確認、一起參與的小隊，還有鄰里取的名字和日記。<span class="sample">示例</span></p>
+      <ul class="a-list">${S.animals.map(animalMini).join('')}</ul>
+    </section>
+    <section class="block">
       <h2 class="sec">每一隻動物的回家旅程</h2>
       <p class="sec-lede">每一關由不同的角色確認。動物回家時，一路參與的人一起得到「回家」徽章；很少被看見、高齡、黑色、怕人的個體進度加倍。</p>
-      <ol class="journey">${J.map((j, i) => `<li>
+      <ol class="journey" id="journeyList">${J.map((j, i) => `<li>
         <p class="j-no">第 ${i + 1} 關</p>
         <h3>${esc(j.step)}</h3>
         <p class="j-who">由${esc(j.who)}確認</p>
-        <p>${esc(j.d)}</p>
+        <p class="j-d">${esc(j.d)}</p>
         <p class="j-n">${j.of ? `回家的 ${S.stat.jof} 隻中，${S.stat.jn[i]} 隻已回報 30 天近況` : `目前 ${S.stat.jn[i]} 隻`}<span class="sample">示例</span></p>
       </li>`).join('')}</ol>
+      <button type="button" class="btn quiet sm j-toggle" id="j-toggle" data-act="j-open" aria-controls="journeyList" aria-expanded="false">${esc(C.HOME.journeyMore)}</button>
       <div class="branch">
         <h3>最後一代</h3>
         <p>不適合家庭生活的個體，絕育後由照護者守護到終老，不再有下一代。絕育是止血，不是結局；牠變得親人時，可以回到「準備好」。目前 ${h.last} 隻。</p>
       </div>
     </section>
     <section class="block">
-      <h2 class="sec">附近的牠們</h2>
-      <p class="sec-lede">每一隻都有自己的個體卡：走到第幾關、由誰確認、一起參與的小隊，還有鄰里取的名字和日記。<span class="sample">示例</span></p>
-      <ul class="a-list">${S.animals.map(animalMini).join('')}</ul>
-    </section>
-    <section class="block">
       <h2 class="sec">看見受傷或受困的動物</h2>
-      <p class="sec-lede">請先聯絡緊急窗口，不用記錄相遇。這類狀況不進入遊戲，也不計分。有人身危險時撥 110 或 119；動物救援的在地窗口待查核。</p>
+      <p class="sec-lede">請先聯絡緊急窗口，不用記錄相遇。這類狀況不進入遊戲，也不計分。有人身危險時撥 <a class="tel" href="tel:110">110</a> 或 <a class="tel" href="tel:119">119</a>；動物救援的在地窗口待查核。</p>
     </section>
     <section class="block invite">
       <div><h2 class="sec">站定五分鐘</h2><p class="sec-lede">找一個點停下來，留意周遭的動物與聲音。什麼都沒看到也要送出，這筆紀錄讓「回來」算得更準。</p></div>
@@ -713,7 +723,20 @@ function adoptHTML(a) {
 function adMove(msg) { rerender(); toast(msg); const h = $('#adHead'); if (h) { h.focus({ preventScroll: true }); h.scrollIntoView({ block: 'nearest' }); } }
 /* 資訊分級（#28）：公開 < 小隊 < 照護。原型用虛線按鈕切換，敏感級只用在野生動物。 */
 const TIER_RANK = { pub: 0, squad: 1, care: 2 };
-const canSee = t => TIER_RANK[S.tier] >= TIER_RANK[t];
+const inSquad = a => !!a && a.squad.some(([, t]) => t === '你');
+/* 小隊級：用「小隊」以上的眼睛看，或你真的加入了這隻動物的小隊 */
+const canSee = (t, a) => TIER_RANK[S.tier] >= TIER_RANK[t] || (t === 'squad' && inSquad(a));
+function joinHTML(a) {
+  const J = C.ANIMAL.join;
+  if (inSquad(a)) return `<p class="note sq-member" id="sqMember">${esc(J.member)}</p>`;
+  if (S.joinOpen !== a.id) return `<div class="step-act"><button type="button" class="btn" id="sq-open" data-act="sq-open">${esc(J.btn)}</button></div>`;
+  return `<div class="branch ad-box sq-join" id="sqJoin"><h3 id="sqHead" tabindex="-1">${esc(J.btn)}</h3><p>${esc(J.lede)}</p>
+    <ol class="sq-rules">${J.rules.map(r => `<li>${esc(r)}</li>`).join('')}</ol>
+    <ul class="ad-check"><li><button type="button" id="sq-agree" data-act="sq-agree" role="checkbox" aria-checked="${!!S.joinAgree}" aria-describedby="sqAgreeNote"><span class="box" aria-hidden="true"></span><span><b>${esc(J.agree)}</b><span class="note" id="sqAgreeNote">${esc(J.agreeNote)}</span></span></button></li></ul>
+    <p class="err" id="sqErr" role="alert">${S.joinErr ? esc(J.err) : ''}</p>
+    <div class="step-act"><button type="button" class="btn primary" id="sq-join" data-act="sq-join">${esc(J.go)}</button><button type="button" class="btn quiet" id="sq-cancel" data-act="sq-cancel">${esc(J.cancel)}</button></div>
+    <p class="note">${esc(J.realNote)}</p></div>`;
+}
 function tierWhyHTML() {
   const T = C.TIERS;
   return `<details class="tier-why" id="tierWhy"><summary>誰看得到什麼，為什麼</summary>
@@ -724,8 +747,8 @@ function tierWhyHTML() {
 }
 function tierHTML(a) {
   const X = C.TIER, T = C.TIERS;
-  const row = (tier, label, body) => `<li class="tier-row${canSee(tier) ? '' : ' off'}"><p class="tier-lab"><span class="tier-tag">${esc(T[tier].name)}</span>${esc(label)}</p>
-    <p>${canSee(tier) ? body : esc(tier === 'care' ? X.lockCare : X.lockSquad)}</p></li>`;
+  const row = (tier, label, body) => `<li class="tier-row${canSee(tier, a) ? '' : ' off'}"><p class="tier-lab"><span class="tier-tag">${esc(T[tier].name)}</span>${esc(label)}</p>
+    <p>${canSee(tier, a) ? body : esc(tier === 'care' ? X.lockCare : X.lockSquad)}</p></li>`;
   return `<section class="block" id="tierSec"><h2 class="sec">牠的資訊</h2>
     <p class="sec-lede">${esc(X.lede)}目前用「${esc(T[S.tier].name)}」的眼睛看。</p>
     <div class="demo" role="group" aria-label="${esc(X.demo)}"><span class="note">${esc(X.demo)}</span>${['pub', 'squad', 'care'].map(k => `<button type="button" id="tier-${k}" data-act="tier" data-v="${k}" ${pressed(S.tier === k)}>${esc(T[k].name)}</button>`).join('')}</div>
@@ -783,15 +806,16 @@ function viewAnimal() {
       ${a.branch === 'last' ? `<div class="branch"><h3>最後一代</h3><p>${esc(A.lastNote)}</p></div>` : ''}
       ${adoptHTML(a)}
     </section>
-    <section class="block"><h2 class="sec">小隊 ${a.squad.length} 人</h2>
+    <section class="block" id="squadSec"><h2 class="sec">小隊 ${a.squad.length} 人</h2>
       <p class="sec-lede">${esc(A.squadNote)}</p>
       <ul class="squad">${a.squad.map(([role, tag]) => `<li><span class="who-ic" aria-hidden="true">${esc(tag.slice(0, 2))}</span>${esc(roleTag(role, tag))}</li>`).join('')}</ul>
+      ${joinHTML(a)}
     </section>
     ${tierHTML(a)}
     <section class="block"><h2 class="sec">名字</h2>${nameSec}</section>
     ${a.cands.length ? `<section class="block"><h2 class="sec">可能是同一隻</h2><p class="sec-lede">${esc(A.candNote)}</p><ul class="cands">${cands}</ul></section>` : ''}
     <section class="block"><h2 class="sec">日記</h2>
-      ${!canSee('squad') ? `<p class="locked" id="diaryLock">${esc(C.TIER.diaryLock)}${esc(C.TIER.lockSquad)}<span class="tier-tag">小隊</span></p>` : `<div class="form-sec">
+      ${!canSee('squad', a) ? `<p class="locked" id="diaryLock">${esc(C.TIER.diaryLock)}${esc(C.TIER.lockSquad)}<span class="tier-tag">小隊</span></p>` : `<div class="form-sec">
         <label class="field" for="diaryIn"><span>寫一則日記</span><textarea id="diaryIn" rows="3" data-ui="diary" aria-describedby="diaryHint">${esc(S.diaryText)}</textarea></label>
         <p class="note" id="diaryHint">${esc(A.diaryHint)}</p>
         ${hits ? `<div class="verdict risk" role="alert" id="diaryWarn"><p><b>${esc(A.diaryWarn)}</b>：「${hits.map(esc).join('」「')}」。這些資訊會讓動物被找到，送出前請再看一次。</p>
@@ -826,6 +850,7 @@ function matchCards() {
     if (c.off) continue;
     const w = c.when, why = [];
     if (w.place) { if (!pin) continue; why.push(`位置在${pin.town}`); }
+    if (w.sp) { if (!w.sp.includes(S.draft.species)) continue; why.push(`你記的是${encLabel(C.ENC.species, S.draft.species)}`); }
     if (w.hills) { if (!pin || !C.SHALLOW_HILLS.includes(pin.town)) continue; why.push('位置在淺山行政區（示例規則，待查核）'); }
     if (w.tags) { const hit = w.tags.filter(t => tags.has(t)); if (!hit.length) continue; why.push(...hit.map(t => TAGS[t])); }
     if (c.valid < C.TODAY) { expired++; continue; }
@@ -835,9 +860,9 @@ function matchCards() {
 }
 function cardView(c) {
   if (c.dynamic !== 'localRecord') return c;
-  const p = S.draft.pin, a = aggregate('vill').get(p.code) || { n: 0, s: 0, sd: 0 };
+  const p = S.draft.pin, a = aggregate('vill').get(p.code) || { n: 0, s: 0 };
   const n = a.n > 0 && a.n < S.dx.k ? `不到 ${S.dx.k} 筆` : ` ${a.n} 筆`;
-  return { ...c, title: `${p.village}這一帶的紀錄`, lead: `近六個月有${n}經檢核的紀錄、${a.s} 次持續觀察，其中 ${a.sd} 次見犬。` };
+  return { ...c, title: `${p.village}這一帶的紀錄`, lead: `近六個月有${n}經檢核的相遇紀錄、${a.s} 次散步觀察（示例）。` };
 }
 function cardHTML({ c: raw, why }, isNew) {
   const c = cardView(raw), open = S.openCard === c.id;
@@ -851,7 +876,7 @@ function cardHTML({ c: raw, why }, isNew) {
     ${open ? `<div class="kcard-more">
       ${(c.body || []).map(p => `<p>${esc(p)}</p>`).join('')}
       ${c.list ? `<ul>${c.list.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
-      ${c.rows ? `<dl>${c.rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : ''}
+      ${c.rows ? `<dl>${c.rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${telify(v)}</dd>`).join('')}</dl>` : ''}
       ${c.tiers ? `<div class="tiers">${c.tiers.map(([k, v]) => `<div><b>${esc(k)}</b>${esc(v)}</div>`).join('')}</div>` : ''}
       <p class="prov"><b>${esc(C.CHECK[c.check])}</b><br>來源：${esc(c.source)}<br>更新 ${c.updated}，有效至 ${c.valid}</p>
     </div>` : ''}
@@ -860,6 +885,9 @@ function cardHTML({ c: raw, why }, isNew) {
 function renderCards() {
   const col = $('#cardsCol');
   if (!col) return;
+  // 受傷受困不進遊戲：緊急頁不放地方資訊抽屜，避免出現空的「這一帶 0 張」
+  col.hidden = S.draft.hurt;
+  if (S.draft.hurt) { col.innerHTML = ''; return; }
   const { out, expired } = matchCards();
   const obsDone = S.step >= 2;
   const allow = x => S.timing === 'live' || obsDone || (S.timing === 'tier' && x.c.tier === 'safety');
@@ -873,6 +901,7 @@ function renderCards() {
     if (live) live.textContent = `新增 ${fresh.length} 張地方資訊：${fresh.map(x => cardView(x.c).title).join('、')}`;
   }
   col.classList.toggle('open', S.trayOpen);
+  col.classList.toggle('empty', !shown.length && !held);
   col.innerHTML = `
     <button type="button" class="cards-head" data-act="tray" aria-expanded="${S.trayOpen}"><span>這一帶</span><span class="cnt">${shown.length} 張 <span class="chev">${S.trayOpen ? '▾' : '▴'}</span></span></button>
     ${S.latest ? `<span class="latest">${esc(S.latest)}</span>` : ''}
@@ -1020,7 +1049,7 @@ function emergencyHTML() {
   const e = C.ENC.emergency;
   return `<h2>${esc(e.title)}</h2>
     <p class="safe">${esc(e.lead)}</p>
-    <div class="form-sec"><h3>聯絡誰</h3><dl class="emg">${e.rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl></div>
+    <div class="form-sec"><h3>聯絡誰</h3><dl class="emg">${e.rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${telify(v)}</dd>`).join('')}</dl></div>
     <div class="form-sec"><h3>等待的時候</h3><ul class="after">${e.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>
     <div class="step-act">
       <button type="button" class="btn primary" data-go="home">回首頁</button>
@@ -1035,7 +1064,6 @@ const pubArea = d => !d.pin ? '—' : isSensitive(d) ? `${d.pin.town}（敏感�
 const pubWhen = d => fmtMonth(d.when.slice(0, 7)) + (isSensitive(d) ? `，延後 ${C.WILD.delay} 天才公開` : '');
 function stepPublish() {
   const d = S.draft, p = d.pin;
-  const [lon, lat] = p ? toLonLat(p.x, p.y) : ['—', '—'];
   return `<h2>送出</h2>
     <p class="step-note">${isSensitive(d) ? `敏感物種的公開版本只到行政區，並延後 ${C.WILD.delay} 天。` : '公開版本只到里與月份。'}原始照片與精確位置只有團隊與照護者看得到。</p>
     ${demoBtn(2)}
@@ -1055,7 +1083,7 @@ function stepPublish() {
           ${d.pubText && d.note ? `<dt>想說的話</dt><dd>${esc(d.note)}</dd>` : ''}</dl>
         </div>
         <div class="pv raw"><h4>平台保留，不公開</h4>
-          <dl><dt>精確位置</dt><dd class="mono">${lat}, ${lon}</dd><dt>觀察時間</dt><dd class="mono">${esc(d.when.replace('T', ' '))}</dd><dt>上傳時間</dt><dd class="mono">2026-11-07 ${d.late ? '12:30' : '07:44'}</dd><dt>原始照片</dt><dd>${d.photo ? '只給照護者比對是不是同一隻' : '無'}</dd></dl>
+          <dl><dt>精確位置</dt><dd>${p ? `已記下（${esc(p.town + p.vname)}附近）。座標不在畫面上顯示` : '—'}</dd><dt>觀察時間</dt><dd class="mono">${esc(d.when.replace('T', ' '))}</dd><dt>上傳時間</dt><dd>${d.late ? '稍後補傳' : '剛剛'}</dd><dt>原始照片</dt><dd>${d.photo ? '只給照護者比對是不是同一隻' : '無'}</dd></dl>
         </div>
       </div>
     </div>
@@ -1243,7 +1271,7 @@ function submitRecord() {
   const d = S.draft;
   if (!d.pin || !d.species) { S.err = '還需要位置和動物種類。'; return showErr(); }
   const t = {
-    id: `OB-20261107-0${512 + S.done.length + S.queue.length}`, place: `${d.pin.town} ${d.pin.vname}`, time: d.when.replace('T', ' '), late: d.late, mine: true,
+    id: `OB-${C.TODAY.replace(/-/g, '')}-0${512 + S.done.length + S.queue.length}`, place: `${d.pin.town} ${d.pin.vname}`, time: d.when.replace('T', ' '), late: d.late, mine: true,
     user: { summary: pubSummary(d), photo: !!d.photo, text: d.note ? `想說的話（${d.pubText ? '願意公開' : '不公開'}）：${d.note}` : '（沒有補充文字）' },
     ai: { note: d.species === 'wild' ? (isSensitive(d) ? `敏感物種：公開時只到行政區，延後 ${C.WILD.delay} 天` : '野生動物相遇，算進「回來」') : '找到 0 筆可能是同一隻的紀錄（示例）' },
     flags: [], flagNote: '', fixed: [], human: {}, draft: copy(d),
@@ -1735,7 +1763,7 @@ function decide(id, result, publish) {
 function viewIssues() {
   const node = n => `<div class="node ${n.private ? 'private' : ''}"><h3>${esc(n.t)}</h3><p>${esc(n.d)}</p><span class="st ${n.s}">${n.s === 'mock' ? '原型已模擬' : '尚未實作'}</span></div>`;
   return `<div class="page pad">
-    <div class="page-head"><h1>待決議題</h1><p class="lede">這份原型想幫忙做的事，是讓大家對著同一個東西決定。右邊是跨畫面的問題，下面是第一版範圍的建議和原型的假設。</p></div>
+    <div class="page-head"><h1>待決議題</h1><p class="lede">這份原型想幫忙做的事，是讓大家對著同一個東西決定。右邊是跨畫面的問題，下面是第一版範圍的建議和原型的假設。</p>${oldIssuesHTML('issues-old')}</div>
     <section class="block">
       <h2 class="sec">第一版建議先做到哪裡</h2>
       <p>建議先在一個行政區打通「記錄、檢核、公開」這條路。這是製作原型時的判斷，不是文件內容，歡迎推翻。</p>
@@ -1871,6 +1899,8 @@ function go(v) {
   if (S.timer) stopTimer();
   S.view = v;
   if (v === 'howto') S.tut = 0;
+  /* 從分頁或按鈕回到「相遇」一律是新的一筆；回條只在剛送出時出現 */
+  if (v === 'record' && S.submitted) Object.assign(S, { step: 0, draft: newDraft(), submitted: null, openCard: null, seen: [], latest: '', err: '' });
   try { history.replaceState(null, '', '#' + v); } catch (e) { /* 預覽環境可能不允許 */ }
   render();
   scrollTop();
@@ -1888,9 +1918,15 @@ const ACT = {
     document.body.dataset.device = t.dataset.v;
     $$('[data-act="device"]').forEach(b => b.setAttribute('aria-pressed', b === t));
   },
+  'j-open'(t) {
+    const open = $('#journeyList').classList.toggle('open');
+    t.setAttribute('aria-expanded', open);
+    t.textContent = open ? C.HOME.journeyLess : C.HOME.journeyMore;
+  },
+  'band-more'(t) { t.setAttribute('aria-expanded', t.closest('.band').classList.toggle('open')); },
   rail() { document.body.dataset.rail = document.body.dataset.rail === 'off' ? 'on' : 'off'; syncRail(); },
   reset() {
-    Object.assign(S, { step: 0, draft: newDraft(), err: '', submitted: null, openCard: null, seen: [], latest: '', sv: newSurvey(), queue: copy(C.QUEUE).map(t => ({ ...t, fixed: [], human: {} })), done: [], cards: copy(C.CARDS), requests: copy(C.REQUESTS), stories: copy(C.STORIES), animals: copy(C.ANIMALS), aid: null, voted: [], nomText: '', diaryText: '', diaryHits: null, adErr: false, dex: new Set(C.WILD.unlocked), spid: null, tier: 'pub', role: 'walker', gripe: { kind: null, place: null }, gripeErr: '', tasks: copy(C.ROLE.tasks), stat: newStat(), gain: {} });
+    Object.assign(S, { step: 0, draft: newDraft(), err: '', submitted: null, openCard: null, seen: [], latest: '', sv: newSurvey(), queue: copy(C.QUEUE).map(t => ({ ...t, fixed: [], human: {} })), done: [], cards: copy(C.CARDS), requests: copy(C.REQUESTS), stories: copy(C.STORIES), animals: copy(C.ANIMALS), aid: null, voted: [], nomText: '', diaryText: '', diaryHits: null, adErr: false, dex: new Set(C.WILD.unlocked), spid: null, tier: 'pub', role: 'walker', gripe: { kind: null, place: null }, gripeErr: '', tasks: copy(C.ROLE.tasks), stat: newStat(), gain: {}, joinOpen: null, joinAgree: false, joinErr: false });
     Object.assign(D, makeData());
     toast('原型已重設。');
     go('home');
@@ -2062,6 +2098,16 @@ const ACT = {
     if (d.visits === C.ADOPT.visits.length) { a.done = 6; a.log[5] = [m, 'H1']; }
     adMove(`第 ${n} 天的近況已回報${a.done === 6 ? '，旅程走完了' : ''}。`);
   },
+  'sq-open'() { S.joinOpen = S.aid; S.joinAgree = false; S.joinErr = false; rerender(); const h = $('#sqHead'); if (h) { h.focus({ preventScroll: true }); h.scrollIntoView({ block: 'nearest' }); } },
+  'sq-agree'() { S.joinAgree = !S.joinAgree; if (S.joinAgree) S.joinErr = false; rerender(); $('#sq-agree')?.focus(); },
+  'sq-cancel'() { S.joinOpen = null; S.joinErr = false; rerender(); $('#sq-open')?.focus(); },
+  'sq-join'() {
+    if (!S.joinAgree) { S.joinErr = true; rerender(); $('#sq-agree')?.focus(); return; }
+    const a = findAnimal(S.aid);
+    if (!inSquad(a)) a.squad.push(['walker', '你']);
+    S.joinOpen = null; S.joinAgree = false; S.joinErr = false;
+    rerender(); toast(C.ANIMAL.join.done); $('#sqMember')?.scrollIntoView({ block: 'nearest' });
+  },
   tier(t) {
     S.tier = t.dataset.v;
     rerender(); toast(`現在用「${C.TIERS[S.tier].name}」的眼睛看。`);
@@ -2072,7 +2118,7 @@ const ACT = {
 };
 document.addEventListener('click', e => {
   const g = e.target.closest('[data-go]');
-  if (g) { go(g.dataset.go); return; }
+  if (g) { if (g.closest('.band')) { $('.band').classList.remove('open'); $('#bandMore')?.setAttribute('aria-expanded', 'false'); } go(g.dataset.go); return; }
   const t = e.target.closest('[data-act]');
   if (t && !t.disabled) ACT[t.dataset.act]?.(t, e);
 });
